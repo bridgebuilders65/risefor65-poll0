@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gratitude Poll</title>
+  <style>
+    :root{
+      --midnight:#2D1B4E;
+      --plum:#4A2D7A;
+      --lavender:#9B7EC8;
+      --rose:#C4829A;
+      --pink:#E8C4D0;
+      --cream:#FAF0F5;
+    }
+
+    body{
+      margin:0;
+      font-family:Arial, sans-serif;
+      background:linear-gradient(-45deg,#2D1B4E,#4A2D7A,#9B7EC8,#C4829A);
+      background-size:400% 400%;
+      animation:sky 18s ease infinite;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      min-height:100vh;
+      color:white;
+      padding:20px;
+    }
+
+    @keyframes sky{
+      0%{background-position:0% 50%}
+      50%{background-position:100% 50%}
+      100%{background-position:0% 50%}
+    }
+
+    .poll-card{
+      background:rgba(0,0,0,.35);
+      border-radius:18px;
+      padding:25px;
+      width:420px;
+      max-width:95%;
+      box-sizing:border-box;
+    }
+
+    h2{
+      margin-top:0;
+      font-weight:600;
+    }
+
+    .option{
+      position:relative;
+      background:rgba(255,255,255,.12);
+      border-radius:10px;
+      margin:8px 0;
+      padding:12px 14px;
+      cursor:pointer;
+      overflow:hidden;
+      border:none;
+      width:100%;
+      text-align:left;
+      color:white;
+    }
+
+    .option:hover:not(.locked){
+      background:rgba(255,255,255,.18);
+    }
+
+    .option.locked{
+      cursor:default;
+      opacity:.95;
+    }
+
+    .option.selected{
+      outline:2px solid rgba(255,255,255,.55);
+    }
+
+    .fill{
+      position:absolute;
+      left:0;
+      top:0;
+      height:100%;
+      width:0%;
+      background:linear-gradient(90deg,#9B7EC8,#E8C4D0);
+      opacity:.35;
+      transition:width .6s ease;
+    }
+
+    .option-content{
+      position:relative;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      z-index:2;
+      gap:16px;
+    }
+
+    .percent{
+      font-size:14px;
+      opacity:.9;
+      white-space:nowrap;
+    }
+
+    .meta,
+    .status{
+      margin-top:14px;
+      font-size:13px;
+      opacity:.82;
+    }
+
+    .status{
+      min-height:18px;
+      color:#FAF0F5;
+    }
+  </style>
+</head>
+<body>
+  <div class="poll-card">
+    <h2>What are you grateful for today?</h2>
+
+    <button class="option" data-index="0">
+      <div class="fill"></div>
+      <div class="option-content">
+        <span>My health</span>
+        <span class="percent">0%</span>
+      </div>
+    </button>
+
+    <button class="option" data-index="1">
+      <div class="fill"></div>
+      <div class="option-content">
+        <span>My family</span>
+        <span class="percent">0%</span>
+      </div>
+    </button>
+
+    <button class="option" data-index="2">
+      <div class="fill"></div>
+      <div class="option-content">
+        <span>My job</span>
+        <span class="percent">0%</span>
+      </div>
+    </button>
+
+    <button class="option" data-index="3">
+      <div class="fill"></div>
+      <div class="option-content">
+        <span>Food on the table</span>
+        <span class="percent">0%</span>
+      </div>
+    </button>
+
+    <button class="option" data-index="4">
+      <div class="fill"></div>
+      <div class="option-content">
+        <span>Sun in the sky</span>
+        <span class="percent">0%</span>
+      </div>
+    </button>
+
+    <div class="meta" id="total">Loading…</div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const POLL_KEY = "gratitude-poll-v1";
+    const API_URL = "/.netlify/functions/poll?poll=" + encodeURIComponent(POLL_KEY);
+
+    const options = document.querySelectorAll(".option");
+    const percents = document.querySelectorAll(".percent");
+    const fills = document.querySelectorAll(".fill");
+    const totalEl = document.getElementById("total");
+    const statusEl = document.getElementById("status");
+
+    let state = { votes: [0,0,0,0,0], total: 0 };
+    let votedIndex = Number(localStorage.getItem(POLL_KEY + "-voted"));
+    let submitting = false;
+
+    function setStatus(message){
+      statusEl.textContent = message || "";
+    }
+
+    function lockPoll(){
+      options.forEach((option, index) => {
+        option.classList.add("locked");
+        option.disabled = true;
+        option.classList.toggle("selected", index === votedIndex);
+      });
+    }
+
+    function unlockPoll(){
+      options.forEach(option => {
+        option.classList.remove("locked", "selected");
+        option.disabled = false;
+      });
+    }
+
+    function render(){
+      const total = state.total || 0;
+
+      state.votes.forEach((votes, i) => {
+        const pct = total ? Math.round((votes / total) * 100) : 0;
+        percents[i].textContent = pct + "%";
+        fills[i].style.width = pct + "%";
+      });
+
+      totalEl.textContent = total + " vote" + (total === 1 ? "" : "s");
+
+      if (Number.isInteger(votedIndex) && votedIndex >= 0) {
+        lockPoll();
+        setStatus("You have already voted on this device/browser.");
+      } else {
+        unlockPoll();
+        setStatus("");
+      }
+    }
+
+    async function loadPoll(){
+      try {
+        const res = await fetch(API_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("Could not load poll results.");
+        state = await res.json();
+        render();
+      } catch (err) {
+        setStatus("Could not load live results.");
+        console.error(err);
+      }
+    }
+
+    async function vote(index){
+      if (submitting) return;
+      if (Number.isInteger(votedIndex) && votedIndex >= 0) {
+        render();
+        return;
+      }
+
+      submitting = true;
+      setStatus("Submitting your vote...");
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ option: index })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Vote failed.");
+
+        state = data;
+        votedIndex = index;
+        localStorage.setItem(POLL_KEY + "-voted", String(index));
+        render();
+      } catch (err) {
+        setStatus(err.message || "Vote failed.");
+        console.error(err);
+      } finally {
+        submitting = false;
+      }
+    }
+
+    options.forEach(option => {
+      option.addEventListener("click", () => vote(Number(option.dataset.index)));
+    });
+
+    loadPoll();
+    setInterval(loadPoll, 10000);
+  </script>
+</body>
+</html>
